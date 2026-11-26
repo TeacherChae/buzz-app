@@ -119,6 +119,30 @@ it("shows no dead permission actions when Dock badges are unavailable", async ()
   expect(h.permission.mock.calls).toEqual([[false]]);
 });
 
+it("shows the unread dot on the Windows taskbar without permission actions", async () => {
+  vi.stubGlobal("navigator", { platform: "Win32" });
+  invoke.mockImplementation(async (command: string) =>
+    command === "dock_permission" ? "enabled" : undefined,
+  );
+  const indicator = createUnreadIndicator();
+  cleanups.push(indicator.dispose);
+  render(<UnreadIndicatorSettings indicator={indicator} />, {
+    wrapper: ToastProvider,
+  });
+  await act(async () => {
+    indicator.setUnread(true);
+    await indicator.refresh();
+  });
+  expect(
+    screen.getByRole("heading", { name: "Taskbar unread badge" }),
+  ).toBeVisible();
+  expect(screen.getByText("Buzz can show taskbar badges.")).toBeInTheDocument();
+  expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  expect(invoke).toHaveBeenLastCalledWith("unread_indicator_set", {
+    unread: true,
+  });
+});
+
 it("offers missing-badge setup only as an explicit action", async () => {
   const h = setup("setup");
   await act(() => h.dock.refresh());
@@ -132,7 +156,7 @@ it("offers missing-badge setup only as an explicit action", async () => {
   expect(h.permission.mock.calls).toEqual([[false], [true]]);
 });
 it.each([
-  [true, "Win32"],
+  [true, "Linux x86_64"],
   [false, "MacIntel"],
 ] as const)(
   "hides Dock settings and makes no IPC calls for native=%s platform=%s",

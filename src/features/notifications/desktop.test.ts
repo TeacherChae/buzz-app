@@ -477,7 +477,7 @@ it("macOS admits a 129th request and retires the oldest native callback", async 
   platform.dispose();
 });
 
-it.each(["Win32", "Linux x86_64"])(
+it.each(["Linux x86_64"])(
   "%s has no Dock IPC or Settings and keeps existing banners",
   async (platform) => {
     vi.stubGlobal("navigator", { platform });

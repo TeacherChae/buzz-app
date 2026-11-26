@@ -8,13 +8,16 @@ export type IndicatorPermission =
   | "denied"
   | "unavailable";
 export interface IndicatorPlatform {
+  /** Windows taskbar overlay instead of the macOS Dock badge. */
+  taskbar?: boolean;
   permission(request: boolean): Promise<IndicatorPermission>;
   set(unread: boolean): Promise<void>;
 }
 export function indicatorPlatform(): IndicatorPlatform | undefined {
   const os = globalThis.navigator?.platform ?? "";
-  if (!isTauri() || !/Mac/i.test(os)) return;
+  if (!isTauri() || !/Mac|Win/i.test(os)) return;
   return {
+    taskbar: /Win/i.test(os),
     permission: (request) => invoke("dock_permission", { request }),
     set: (unread) => invoke("unread_indicator_set", { unread }),
   };
@@ -102,6 +105,7 @@ export function createUnreadIndicator(
   }
   return {
     available: !!platform,
+    taskbar: !!platform?.taskbar,
     snapshot: () => state,
     subscribe(listener: () => void) {
       listeners.add(listener);
