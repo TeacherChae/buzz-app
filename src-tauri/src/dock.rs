@@ -1,4 +1,5 @@
 //! Dock and banner permissions share one macOS UserNotifications settings source.
+//! Windows shows the same unread dot as a taskbar overlay and needs no permission.
 use serde::Serialize;
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
@@ -8,12 +9,13 @@ pub(crate) enum Permission {
     Default,
     #[cfg(target_os = "macos")]
     Setup,
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
     Enabled,
     #[cfg(target_os = "macos")]
     Disabled,
     #[cfg(target_os = "macos")]
     Denied,
+    #[cfg(not(target_os = "windows"))]
     Unavailable,
 }
 
@@ -29,10 +31,16 @@ pub(crate) fn unread_indicator_set<R: tauri::Runtime>(
     return window
         .set_badge_label(unread.then(|| "•".into()))
         .map_err(|e| e.to_string());
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
+    {
+        let dot = windows::dot();
+        let icon = unread.then(|| tauri::image::Image::new(&dot, windows::SIZE, windows::SIZE));
+        window.set_overlay_icon(icon).map_err(|e| e.to_string())
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         let _ = unread;
-        Err("Dock badges are only available on macOS".into())
+        Err("Unread badges are only available on macOS and Windows".into())
     }
 }
 
@@ -48,7 +56,12 @@ pub(crate) async fn dock_permission<R: tauri::Runtime>(
     return tauri::async_runtime::spawn_blocking(move || macos::permission(request))
         .await
         .map_err(|error| error.to_string())?;
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
+    {
+        let _ = request;
+        Ok(Permission::Enabled)
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         let _ = request;
         Ok(Permission::Unavailable)
@@ -57,6 +70,25 @@ pub(crate) async fn dock_permission<R: tauri::Runtime>(
 
 #[cfg(target_os = "macos")]
 pub(crate) use macos::{bundled, notification_permission, notification_request};
+
+#[cfg(target_os = "windows")]
+mod windows {
+    pub(super) const SIZE: u32 = 16;
+
+    /// A red dot on a transparent background, as RGBA pixels.
+    pub(super) fn dot() -> Vec<u8> {
+        let center = (SIZE as f32 - 1.0) / 2.0;
+        let mut pixels = Vec::with_capacity((SIZE * SIZE * 4) as usize);
+        for y in 0..SIZE {
+            for x in 0..SIZE {
+                let distance = (x as f32 - center).hypot(y as f32 - center);
+                let opacity = (5.5 - distance).clamp(0.0, 1.0);
+                pixels.extend([239, 68, 68, (opacity * 255.0).round() as u8]);
+            }
+        }
+        pixels
+    }
+}
 
 #[cfg(target_os = "macos")]
 mod macos {
